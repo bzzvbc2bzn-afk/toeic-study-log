@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>TOEIC 730 学習ノート</title>
+<meta name="claude:search" content="TOEIC 730点を目指す学習記録アプリ。毎日の勉強時間を項目ごとに記録し、マークシート風のカレンダーで継続を確認して、スコアの推移も残せます。">
+<link href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@400;700;900&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#f3f6f5;--card:#fff;--ink:#1d2b33;--sub:#5d6d75;--line:#cbd8d5;--mark:#2b3a42;--acc:#0b7a68;--on:#fff;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#121a1e;--card:#1a252a;--ink:#e6eeec;--sub:#9aaeb0;--line:#35474b;--mark:#dfe9e7;--acc:#4fc3ad;--on:#08201b;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#121a1e;--card:#1a252a;--ink:#e6eeec;--sub:#9aaeb0;--line:#35474b;--mark:#dfe9e7;--acc:#4fc3ad;--on:#08201b;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Zen Kaku Gothic New",sans-serif}
+main{max-width:620px;margin:auto;padding:20px 16px 40px}
+h1{font-size:1.7rem;font-weight:900;margin:0}
+h2{font-size:1.05rem;margin:28px 0 8px}
+p{margin:4px 0}.sub{color:var(--sub);font-size:.85rem}
+section.box{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:12px}
+.row{display:flex;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid var(--line)}
+.row:last-child{border:0}.row span{flex:1}
+input,button{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:6px;padding:6px 8px}
+input[type=number]{width:76px}
+button{cursor:pointer}button.go{background:var(--acc);border-color:var(--acc);color:var(--on);font-weight:700}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+:disabled{opacity:.5}
+progress{width:100%;height:10px;accent-color:var(--acc)}
+#sheet{display:grid;grid-template-columns:repeat(7,1fr);gap:6px;text-align:center}
+#sheet b{font-size:.75rem;color:var(--sub)}
+#sheet button{border-radius:50%/50%;height:40px;padding:0;font-size:.75rem}
+#sheet button.part{background:linear-gradient(to top,var(--line) 55%,transparent 55%)}
+#sheet button.full{background:var(--mark);color:var(--card)}
+#sheet button.sel{outline:3px solid var(--acc)}
+form{display:flex;flex-wrap:wrap;gap:8px}
+</style></head><body><main>
+<h1>TOEIC 730 学習ノート</h1>
+<p id="count"></p><p class="sub" id="phase"></p>
+<p class="sub" id="status" role="status">読み込み中…</p>
+
+<h2 id="dayTitle"></h2>
+<section class="box"><progress id="bar" max="90" value="0"></progress><p id="sum"></p><div id="tasks"></div></section>
+
+<h2>学習マークシート</h2>
+<p class="sub">丸を押すと、その日の記録を直せます。黒丸は目標達成です。</p>
+<section class="box"><p id="total"></p><div id="sheet"></div></section>
+
+<h2>スコアの記録</h2>
+<section class="box"><p class="sub">目標：L 400 ＋ R 330 ＝ 730</p><div id="scores"></div>
+<form id="sf"><input type="date" id="sd" required aria-label="受験日"><input type="number" id="sl" min="5" max="495" step="5" placeholder="L" required aria-label="リスニング"><input type="number" id="sr" min="5" max="495" step="5" placeholder="R" required aria-label="リーディング"><button class="go">スコアを保存</button></form></section>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const iso=d=>d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");
+const date=s=>new Date(s+"T12:00:00");
+const today=()=>iso(new Date(Date.now()-6*36e5));
+const START="2026-12-25",END="2027-03-14";
+const PHASES=[["2026-12-26","公式問題集を1回分解いて弱点を確認"],["2027-01-04","単語と文法の土台作り。Part 1・2の音読"],["2027-01-25","Part 3・4の先読みとシャドーイング。2/14に受験"],["2027-02-15","Part 7の長文と苦手パート"],["2027-03-01","模試を2〜3回。時間配分を固定"]];
+let data={},sel=today(),lastDay=sel,ready=false,save;
+const tasks=d=>{const w=date(d).getDay()%6==0;const t=[["v","単語（金のフレーズ）",20],["g","文法（Part 5）",20],["r","長文（Part 7）",20],["l","リスニング（Part 3・4）",30]];if(w)t.push(["m","模試の半分と復習",90]);return t};
+const goal=d=>tasks(d).reduce((a,t)=>a+t[2],0);
+const mins=d=>Object.values(data["d-"+d]||{}).reduce((a,b)=>a+(+b||0),0);
+function renderTasks(){
+  $("tasks").textContent="";
+  for(const [k,name,g] of tasks(sel)){
+    const row=document.createElement("div");row.className="row";
+    const s=document.createElement("span");s.textContent=name+"　目安"+g+"分";
+    const i=document.createElement("input");i.type="number";i.min=0;i.max=600;i.step=5;i.id="i-"+k;i.setAttribute("aria-label",name+"の分数");
+    const b=document.createElement("button");b.textContent="完了";
+    const set=v=>{const id="d-"+sel;put(id,{...data[id],[k]:Math.max(0,Math.min(600,+v||0))})};
+    i.onchange=()=>set(i.value);b.onclick=()=>set(g);
+    i.disabled=b.disabled=!ready;
+    row.append(s,i,b);$("tasks").append(row);
+  }
+}
+function render(){
+  const t=today();
+  const left=d=>Math.round((date(d)-date(t))/864e5);
+  $("count").textContent=[["2027-02-14","2/14の腕試し"],[END,"3/14の本番"]].filter(x=>left(x[0])>=0).map(x=>x[1]+"まであと"+left(x[0])+"日").join("、")||"本番おつかれさまでした";
+  const p=PHASES.filter(x=>x[0]<=t).pop();
+  $("phase").textContent="今の時期："+(p?p[1]:"準備。教材をそろえる");
+  const d=date(sel);$("dayTitle").textContent=(d.getMonth()+1)+"月"+d.getDate()+"日の勉強"+(sel==t?"（今日）":"");
+  for(const [k] of tasks(sel)){const i=$("i-"+k);if(i&&i!==document.activeElement){i.value=data["d-"+sel]?.[k]??"";}}
+  $("bar").max=goal(sel);$("bar").value=mins(sel);
+  $("sum").textContent=mins(sel)+"分 / 目標"+goal(sel)+"分";
+  let all=0;for(const k in data)if(k[0]=="d")all+=mins(k.slice(2));
+  $("total").textContent="累計 "+Math.floor(all/60)+"時間"+all%60+"分";
+  const sh=$("sheet");sh.textContent="";
+  for(const w of "月火水木金土日"){const b=document.createElement("b");b.textContent=w;sh.append(b)}
+  const c=date(START);c.setDate(c.getDate()-(c.getDay()+6)%7);
+  for(;iso(c)<=END;c.setDate(c.getDate()+1)){
+    const day=iso(c),b=document.createElement("button"),m=mins(day);
+    b.textContent=c.getDate()==1||day==START?(c.getMonth()+1)+"/"+c.getDate():c.getDate();
+    b.className=(m>=goal(day)?"full":m?"part":"")+(day==sel?" sel":"");
+    b.disabled=day<START||day>t;b.setAttribute("aria-label",day+" "+m+"分");
+    b.onclick=()=>{document.activeElement.blur();sel=day;renderTasks();render()};
+    sh.append(b);
+  }
+  $("scores").textContent="";
+  const list=[["開始時",360,285],...Object.keys(data).filter(k=>k[0]=="s").sort().map(k=>[k.slice(2),+data[k].l,+data[k].r])];
+  for(const [n,l,r] of list){const e=document.createElement("div");e.className="row";e.textContent=n+"　L "+l+" ＋ R "+r+" ＝ "+(l+r);$("scores").append(e)}
+  $("sf").querySelector("button").disabled=!ready;
+}
+function put(id,v){data[id]=v;render();save(id,v)}
+$("sf").onsubmit=e=>{e.preventDefault();put("s-"+$("sd").value,{l:+$("sl").value,r:+$("sr").value})};
+$("sd").value=sel;
+function start(msg){const was=ready;ready=true;$("status").textContent=msg;if(!was)renderTasks();render()}
+function local(){
+  try{data=JSON.parse(localStorage.getItem("toeic-log"))||{}}catch(e){}
+  save=()=>{try{localStorage.setItem("toeic-log",JSON.stringify(data))}catch(e){$("status").textContent="保存できませんでした。"}};
+  start("記録はこの端末のブラウザにだけ保存されます。");
+}
+async function init(){
+  renderTasks();render();
+  if(!window.claude)return local();
+  const slow=setTimeout(()=>{if(!ready)$("status").textContent="読み込みに時間がかかっています。しばらくしてから開き直してください。"},10000);
+  const db=await claude.use("db"),user=await claude.use("user");
+  const id=db&&user&&await user.id();
+  if(!id){clearTimeout(slow);return local()}
+  const col=db.collection("data/users/"+id);
+  const chain={};
+  save=(k,v)=>{chain[k]=(chain[k]||Promise.resolve()).then(()=>col.doc(k).set(v)).then(()=>{$("status").textContent="保存しました。"},()=>{$("status").textContent="保存できませんでした。通信を確認して、もう一度入力してください。"})};
+  col.onSnapshot(s=>{
+    if(!ready&&s.metadata?.fromCache&&!s.docs.length)return;
+    clearTimeout(slow);
+    data={};s.docs.forEach(d=>data[d.id]={...d.data()});
+    start("記録は自動で保存されます。日付は朝6時に切り替わります。");
+  },()=>{$("status").textContent="記録を読み込めませんでした。開き直してください。"});
+}
+init();
+setInterval(()=>{const t=today();if(t!=lastDay){if(sel==lastDay)sel=t;lastDay=t;renderTasks();render()}},60000);
+</script></body></html>
